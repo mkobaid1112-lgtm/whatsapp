@@ -5,15 +5,14 @@ const { Client, LocalAuth } = require("whatsapp-web.js");
 const fs = require("fs");
 const path = require("path");
 
-// find an installed Chromium-based browser (Edge ships with Windows)
-function findBrowser() {
+// all installed Chromium-based browsers (Edge ships with Windows)
+function findBrowsers() {
   const env = process.env, cands = [];
+  if (env.CHROME_PATH) cands.push(env.CHROME_PATH);
   if (process.platform === "win32") {
-    for (const base of [env["PROGRAMFILES(X86)"], env.PROGRAMFILES, env.LOCALAPPDATA].filter(Boolean)) {
-      cands.push(path.join(base, "Google/Chrome/Application/chrome.exe"),
-                 path.join(base, "Microsoft/Edge/Application/msedge.exe"),
-                 path.join(base, "BraveSoftware/Brave-Browser/Application/brave.exe"));
-    }
+    const bases = [env["PROGRAMFILES"], env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter(Boolean);
+    for (const rel of ["Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe", "BraveSoftware/Brave-Browser/Application/brave.exe"])
+      for (const base of bases) cands.push(path.join(base, rel));
   } else if (process.platform === "darwin") {
     for (const root of ["/Applications", path.join(env.HOME || "", "Applications")]) {
       cands.push(root + "/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -24,7 +23,16 @@ function findBrowser() {
   } else {
     cands.push("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge");
   }
-  return cands.find((p) => { try { return fs.existsSync(p); } catch { return false; } });
+  return [...new Set(cands)].filter((p) => { try { return fs.existsSync(p); } catch { return false; } });
+}
+
+const DATA_DIR = process.env.WA_DATA_DIR || path.join(__dirname, ".wwebjs_auth");
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const LOG_FILE = path.join(DATA_DIR, "log.txt");
+function log(...a) {
+  const line = new Date().toISOString() + " " + a.map(String).join(" ");
+  console.log(line);
+  try { fs.appendFileSync(LOG_FILE, line + "\n"); } catch {}
 }
 
 const app = express();
@@ -34,22 +42,40 @@ app.get("/vendor/xlsx.full.min.js", (req, res) => res.sendFile(require.resolve("
 
 // ---------- WhatsApp client ----------
 let waState = "starting"; // starting | qr | ready | disconnected | nobrowser
-let qrDataUrl = null;
+let qrDataUrl = null, lastError = null, attempt = 0, client = null;
+const browsers = findBrowsers();
+log("platform", process.platform, "browsers:", JSON.stringify(browsers));
 
-const browserPath = process.env.CHROME_PATH || findBrowser();
-const client = new Client({
-  authStrategy: new LocalAuth({ dataPath: process.env.WA_DATA_DIR || path.join(__dirname, ".wwebjs_auth") }), // keeps you logged in
-  puppeteer: { headless: true, executablePath: browserPath, args: ["--no-sandbox"] },
-});
-client.on("qr", async (qr) => { waState = "qr"; qrDataUrl = await QRCode.toDataURL(qr); console.log("امسح الباركود من الصفحة"); });
-client.on("ready", () => { waState = "ready"; qrDataUrl = null; console.log("واتساب جاهز ✔"); });
-client.on("disconnected", () => { waState = "disconnected"; console.log("انفصل واتساب"); });
 function startClient() {
-  if (!browserPath) { waState = "nobrowser"; console.log("ما لقيت Chrome أو Edge"); return; }
-  client.initialize().catch((e) => {
-    waState = "disconnected"; console.error(e.message);
-    setTimeout(() => client.destroy().catch(() => {}).finally(startClient), 15000); // retry (e.g. no internet)
+  if (!browsers.length) { waState = "nobrowser"; log("no browser found"); return; }
+  const browserPath = browsers[attempt % browsers.length];
+  attempt++;
+  waState = "starting"; qrDataUrl = null;
+  log("starting attempt", attempt, "with", browserPath);
+  const c = new Client({
+    authStrategy: new LocalAuth({ dataPath: path.join(DATA_DIR, "session") }), // keeps you logged in
+    webVersionCache: { type: "local", path: path.join(DATA_DIR, "cache") },
+    puppeteer: { headless: true, executablePath: browserPath, timeout: 120000, protocolTimeout: 300000,
+                 args: ["--no-sandbox", "--disable-gpu", "--no-first-run", "--no-default-browser-check"] },
   });
+  client = c;
+  c.on("qr", async (qr) => { if (client !== c) return; waState = "qr"; lastError = null; qrDataUrl = await QRCode.toDataURL(qr); log("qr ready"); });
+  c.on("authenticated", () => log("authenticated"));
+  c.on("auth_failure", (m) => { lastError = "فشل تسجيل الدخول: " + m; log("auth_failure", m); });
+  c.on("ready", () => { if (client !== c) return; waState = "ready"; qrDataUrl = null; lastError = null; log("ready"); });
+  c.on("disconnected", (r) => { if (client !== c) return; waState = "disconnected"; log("disconnected", r); retry(5000); });
+  c.initialize().catch((e) => {
+    if (client !== c) return;
+    lastError = (e && e.message) || String(e);
+    waState = "disconnected"; log("initialize failed:", e && e.stack || e);
+    retry(10000);
+  });
+}
+let retryTimer = null;
+function retry(ms) {
+  clearTimeout(retryTimer);
+  const old = client;
+  retryTimer = setTimeout(async () => { try { await old.destroy(); } catch {} startClient(); }, ms);
 }
 startClient();
 
@@ -85,7 +111,8 @@ function parseContacts(text, cc) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rand = (a, b) => a + Math.random() * (b - a);
 
-app.get("/api/status", (req, res) => res.json({ waState, qr: qrDataUrl, job }));
+app.get("/api/status", (req, res) => res.json({ waState, qr: qrDataUrl, job, lastError, attempt, logFile: LOG_FILE }));
+app.post("/api/retry", (req, res) => { retry(0); res.json({ ok: true }); });
 
 app.post("/api/preview", (req, res) => {
   const list = parseContacts(req.body.text || "", String(req.body.cc || "966").replace(/\D/g, ""));
@@ -126,13 +153,12 @@ app.post("/api/stop", (req, res) => { stopFlag = true; res.json({ ok: true }); }
 
 app.post("/api/logout", async (req, res) => {
   try { await client.logout(); } catch {}
-  waState = "disconnected";
   res.json({ ok: true });
-  setTimeout(startClient, 1000);
+  retry(1000);
 });
 
 module.exports = (port = process.env.PORT || 3000) => new Promise((resolve) => {
   const srv = app.listen(port, "127.0.0.1", () => { console.log("http://localhost:" + srv.address().port); resolve(srv.address().port); });
 });
-module.exports.shutdown = () => client.destroy().catch(() => {});
+module.exports.shutdown = () => (client ? client.destroy().catch(() => {}) : Promise.resolve());
 if (require.main === module) module.exports();

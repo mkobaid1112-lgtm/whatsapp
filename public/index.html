@@ -170,11 +170,20 @@ $("exportBtn").onclick = () => {
 async function poll() {
   try {
     const s = await (await fetch("/api/status")).json();
-    const badge = { starting: "جاري التشغيل...", qr: "بانتظار مسح الباركود", ready: "واتساب متصل ✔", disconnected: "غير متصل", nobrowser: "يحتاج Chrome" }[s.waState];
+    const badge = { starting: "جاري التشغيل...", qr: "بانتظار مسح الباركود", ready: "واتساب متصل ✔", disconnected: s.lastError ? "خطأ في الاتصال" : "غير متصل", nobrowser: "يحتاج Chrome" }[s.waState];
     if (s.waState === "nobrowser") $("qrBox").innerHTML = '<p class="warn">البرنامج يحتاج متصفح <b>Google Chrome</b> أو <b>Microsoft Edge</b> مثبت على جهازك. ثبّت Chrome من google.com/chrome وافتح البرنامج من جديد.</p>';
     $("waBadge").textContent = badge; $("waBadge").classList.toggle("ok", s.waState === "ready");
     $("qrCard").classList.toggle("hidden", s.waState === "ready");
-    if (s.qr) $("qrBox").innerHTML = `<img src="${s.qr}" alt="QR">`;
+    if (s.qr) { $("qrBox").innerHTML = `<img src="${s.qr}" alt="QR">`; $("qrBox").dataset.msg = ""; }
+    else if (s.waState === "disconnected" || s.waState === "starting") {
+      const msg = s.lastError
+        ? `<div class="warn" style="text-align:right"><b>ما قدر يتصل بواتساب.</b> بيحاول مرة ثانية تلقائياً (محاولة ${s.attempt}).<br>
+           السبب: <span dir="ltr" style="font-size:12px">${s.lastError.replace(/</g, "&lt;").slice(0, 300)}</span><br>
+           <span style="font-size:12px">ملف السجل: <span dir="ltr">${s.logFile}</span></span></div>
+           <div class="actions" style="justify-content:center"><button class="sec" onclick="post('/api/retry')">حاول الحين</button></div>`
+        : `<p class="note">جاري تجهيز الباركود... (أول مرة ممكن ياخذ دقيقة أو دقيقتين)</p>`;
+      if ($("qrBox").dataset.msg !== msg) { $("qrBox").innerHTML = msg; $("qrBox").dataset.msg = msg; }
+    }
     const running = s.job && s.job.running;
     $("sendBtn").disabled = s.waState !== "ready" || running;
     $("stopBtn").disabled = !running;
