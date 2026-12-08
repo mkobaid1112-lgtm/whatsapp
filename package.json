@@ -1,0 +1,79 @@
+{
+  "name": "whatsapp-sender",
+  "productName": "WhatsApp Sender",
+  "version": "1.0.0",
+  "description": "إرسال رسائل واتساب لقائمة أرقام",
+  "main": "main.js",
+  "author": "WhatsApp Sender",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "whatsapp-web.js": "^1.26.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.whatsappsender.desktop",
+    "productName": "WhatsApp Sender",
+    "files": [
+      "main.js",
+      "server.js",
+      "public/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "WhatsApp-Sender-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "WhatsApp-Sender-Portable.exe"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": "-"
+    },
+    "dmg": {
+      "artifactName": "WhatsApp-Sender-Mac.dmg"
+    },
+    "electronLanguages": [
+      "en",
+      "en-US",
+      "ar"
+    ],
+    "compression": "maximum",
+    "publish": null
+  }
+}

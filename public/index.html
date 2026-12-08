@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إرسال واتساب</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root { --g:#128c7e; --g2:#25d366; --bg:#f4f6f5; --bd:#dfe6e4; --mut:#6b7c78; --err:#c0392b; --tx:#1d2b28; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,"Segoe UI",Tahoma,sans-serif; background:var(--bg); color:var(--tx); }
+  header { background:var(--g); color:#fff; padding:16px 24px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:21px; }
+  #waBadge { background:#ffffff22; padding:6px 12px; border-radius:20px; font-size:14px; }
+  main { max-width:860px; margin:20px auto; padding:0 16px; display:grid; gap:16px; }
+  .card { background:#fff; border:1px solid var(--bd); border-radius:12px; padding:18px; }
+  .card h2 { margin:0 0 12px; font-size:17px; }
+  label { display:block; font-size:13px; color:var(--mut); margin:10px 0 4px; }
+  input, textarea { width:100%; padding:10px; border:1px solid var(--bd); border-radius:8px; font:inherit; }
+  textarea { min-height:110px; resize:vertical; }
+  .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  button { background:var(--g); color:#fff; border:0; border-radius:8px; padding:11px 18px; font:inherit; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button.sec { background:#eef3f1; color:var(--tx); }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .note { font-size:13px; color:var(--mut); line-height:1.7; }
+  .warn { background:#fff7e6; border:1px solid #f3d08a; border-radius:8px; padding:10px; font-size:13px; line-height:1.7; margin-top:10px; }
+  #qrBox { text-align:center; }
+  #qrBox img { width:260px; height:260px; }
+  .stats { display:flex; gap:18px; flex-wrap:wrap; font-size:14px; margin:12px 0; }
+  .stats b { font-size:18px; }
+  .bar { height:10px; background:#e6ecea; border-radius:6px; overflow:hidden; }
+  .bar div { height:100%; width:0; background:var(--g2); transition:width .3s; }
+  .log { max-height:320px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:10px; }
+  th, td { text-align:right; padding:6px 8px; border-bottom:1px solid var(--bd); }
+  .sent { color:var(--g); } .failed, .notOnWa { color:var(--err); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header><h1>إرسال رسائل واتساب</h1><span id="waBadge">جاري التشغيل...</span></header>
+<main>
+  <section class="card" id="qrCard">
+    <h2>١. اربط واتسابك</h2>
+    <div id="qrBox"><p class="note">جاري تجهيز الباركود... (أول مرة ممكن ياخذ دقيقة)</p></div>
+    <p class="note">من جوالك: واتساب ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز، وامسح الباركود. بعدها يتذكرك ولا تحتاج تمسحه كل مرة.</p>
+  </section>
+
+  <section class="card">
+    <h2>٢. الأرقام</h2>
+    <label>ارفع ملف (Excel أو CSV أو TXT)، أو الصق تحت</label>
+    <input type="file" id="file" accept=".csv,.txt,.xlsx,.xls">
+    <label>كل رقم في سطر. تقدر تكتب الاسم جنب الرقم، مثل: 0501234567, محمد</label>
+    <textarea id="numbers" placeholder="0501234567, محمد&#10;0551234567, سارة&#10;+966500000000"></textarea>
+    <div class="actions"><button class="sec" id="previewBtn">تجهيز الأرقام</button></div>
+    <div class="stats" id="preview"></div>
+  </section>
+
+  <section class="card">
+    <h2>٣. الرسالة</h2>
+    <textarea id="message" placeholder="هلا {الاسم}، عندنا عرض خاص لك..."></textarea>
+    <p class="note">اكتب <b>{الاسم}</b> في أي مكان بالرسالة وينحط بداله اسم الشخص من الملف.</p>
+  </section>
+
+  <section class="card">
+    <h2>٤. الإرسال</h2>
+    <div class="row">
+      <div><label>رمز الدولة للأرقام اللي تبدأ بـ 0</label><input id="cc" value="966"></div>
+      <div><label>أقل فاصل (ثواني)</label><input id="minDelay" type="number" value="8" min="3"></div>
+      <div><label>أكثر فاصل (ثواني)</label><input id="maxDelay" type="number" value="20" min="3"></div>
+    </div>
+    <div class="warn">
+      الطريقة هذي غير رسمية، فإذا أرسلت كثير أو أحد بلّغ عليك ممكن واتساب <b>يحظر رقمك</b>. عشان تقلل الخطر:
+      أرسل لناس يعرفونك، وخلّ الفاصل عشوائي (الافتراضي من ٨ إلى ٢٠ ثانية)، ولا ترسل أكثر من ١٠٠ إلى ٢٠٠ رسالة في اليوم خصوصاً إذا رقمك جديد،
+      ويُفضل تستخدم رقم ثاني غير رقمك الأساسي.
+    </div>
+    <div class="actions">
+      <button id="sendBtn" disabled>ابدأ الإرسال</button>
+      <button id="stopBtn" class="sec" disabled>إيقاف</button>
+      <button id="exportBtn" class="sec" disabled>تحميل التقرير</button>
+      <button id="logoutBtn" class="sec">تسجيل خروج واتساب</button>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="bar"><div id="progress"></div></div>
+    <div class="log"><table><thead><tr><th>#</th><th>الرقم</th><th>الاسم</th><th>الحالة</th><th>الوقت</th></tr></thead><tbody id="logBody"></tbody></table></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let fileText = "", lastJob = null, renderedRows = 0;
+const statusAr = { sent: "تم ✔", failed: "فشل", notOnWa: "ما عليه واتساب" };
+
+const allText = () => fileText + "\n" + $("numbers").value;
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  return r.json();
+}
+
+$("file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (/\.xlsx?$/i.test(f.name)) {
+    if (typeof XLSX === "undefined") return alert("ما قدرت أفتح ملف Excel. احفظه بصيغة CSV وارفعه.");
+    const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
+    fileText = wb.SheetNames.map(n => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join("\n");
+  } else fileText = await f.text();
+  preview();
+};
+$("previewBtn").onclick = preview;
+async function preview() {
+  const p = await post("/api/preview", { text: allText(), cc: $("cc").value });
+  $("preview").innerHTML = `<span>أرقام صالحة: <b>${p.count}</b></span>` +
+    (p.sample.length ? `<span class="note">مثال: ${p.sample.map(s => "+" + s.num + (s.name ? " (" + s.name + ")" : "")).join("، ")}</span>` : "");
+}
+
+$("sendBtn").onclick = async () => {
+  if (!$("message").value.trim()) return alert("اكتب الرسالة");
+  const p = await post("/api/preview", { text: allText(), cc: $("cc").value });
+  if (!p.count) return alert("ما فيه أرقام صالحة");
+  if (!confirm(`بترسل لـ ${p.count} رقم. نكمل؟`)) return;
+  $("logBody").innerHTML = ""; renderedRows = 0;
+  const r = await post("/api/send", { text: allText(), message: $("message").value, cc: $("cc").value, minDelay: $("minDelay").value, maxDelay: $("maxDelay").value });
+  if (r.error) alert(r.error);
+};
+$("stopBtn").onclick = () => post("/api/stop");
+$("logoutBtn").onclick = async () => { if (confirm("تسجيل خروج من واتساب؟")) await post("/api/logout"); };
+$("exportBtn").onclick = () => {
+  const csv = "﻿الرقم,الاسم,الحالة,التفاصيل,الوقت\n" + lastJob.log.map(l =>
+    [`+${l.num}`, l.name, statusAr[l.status], l.info, l.time].map(v => `"${String(v || "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "تقرير-الإرسال.csv"; a.click();
+};
+
+async function poll() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    const badge = { starting: "جاري التشغيل...", qr: "بانتظار مسح الباركود", ready: "واتساب متصل ✔", disconnected: "غير متصل", nobrowser: "يحتاج Chrome" }[s.waState];
+    if (s.waState === "nobrowser") $("qrBox").innerHTML = '<p class="warn">البرنامج يحتاج متصفح <b>Google Chrome</b> أو <b>Microsoft Edge</b> مثبت على جهازك. ثبّت Chrome من google.com/chrome وافتح البرنامج من جديد.</p>';
+    $("waBadge").textContent = badge;
+    $("qrCard").classList.toggle("hidden", s.waState === "ready");
+    if (s.qr) $("qrBox").innerHTML = `<img src="${s.qr}" alt="QR">`;
+    const running = s.job && s.job.running;
+    $("sendBtn").disabled = s.waState !== "ready" || running;
+    $("stopBtn").disabled = !running;
+    if (s.job) {
+      lastJob = s.job; const j = s.job, done = j.sent + j.failed + j.notOnWa;
+      $("exportBtn").disabled = !j.log.length;
+      $("stats").innerHTML = `<span>تم: <b class="sent">${j.sent}</b></span><span>ما عليه واتساب: <b class="notOnWa">${j.notOnWa}</b></span><span>فشل: <b class="failed">${j.failed}</b></span><span>المتبقي: <b>${j.total - done}</b></span>` +
+        (!running ? `<span><b>${j.stopped ? "انوقف" : "انتهى ✔"}</b></span>` : "");
+      $("progress").style.width = (done / j.total * 100) + "%";
+      for (; renderedRows < j.log.length; renderedRows++) {
+        const l = j.log[renderedRows], tr = document.createElement("tr");
+        tr.innerHTML = `<td>${l.i}</td><td dir="ltr">+${l.num}</td><td></td><td class="${l.status}">${statusAr[l.status]}</td><td>${l.time}</td>`;
+        tr.children[2].textContent = l.name; tr.title = l.info || "";
+        $("logBody").prepend(tr);
+      }
+    }
+  } catch { $("waBadge").textContent = "البرنامج مقفل، افتحه من جديد"; }
+  setTimeout(poll, 1500);
+}
+poll();
+</script>
+</body>
+</html>
