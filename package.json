@@ -13,7 +13,8 @@
   "dependencies": {
     "express": "^4.21.2",
     "qrcode": "^1.5.4",
-    "whatsapp-web.js": "^1.26.0"
+    "whatsapp-web.js": "^1.26.0",
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -26,6 +27,7 @@
       "main.js",
       "server.js",
       "public/**/*",
+      "build/icon.png",
       "package.json"
     ],
     "asar": true,
@@ -48,7 +50,8 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "WhatsApp-Sender-Setup.exe"
+      "artifactName": "WhatsApp-Sender-Setup.exe",
+      "shortcutName": "إرسال واتساب - مجلس المؤسسات الأهلية"
     },
     "portable": {
       "artifactName": "WhatsApp-Sender-Portable.exe"
@@ -74,6 +77,9 @@
       "ar"
     ],
     "compression": "maximum",
-    "publish": null
+    "publish": null,
+    "directories": {
+      "buildResources": "build"
+    }
   }
 }

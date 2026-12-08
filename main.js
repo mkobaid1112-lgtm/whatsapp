@@ -10,7 +10,7 @@ let win;
 app.whenReady().then(async () => {
   const port = await server(0); // pick a free port
   win = new BrowserWindow({
-    width: 1000, height: 820, title: "WhatsApp Sender", autoHideMenuBar: true,
+    width: 1000, height: 820, title: "مجلس المؤسسات الأهلية | إرسال واتساب", backgroundColor: "#0F3835", icon: path.join(__dirname, "build/icon.png"), autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
   win.loadURL(`http://127.0.0.1:${port}`);

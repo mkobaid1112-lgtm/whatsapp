@@ -30,6 +30,7 @@ function findBrowser() {
 const app = express();
 app.use(express.json({ limit: "5mb" }));
 app.use(express.static(__dirname + "/public"));
+app.get("/vendor/xlsx.full.min.js", (req, res) => res.sendFile(require.resolve("xlsx/dist/xlsx.full.min.js")));
 
 // ---------- WhatsApp client ----------
 let waState = "starting"; // starting | qr | ready | disconnected | nobrowser
